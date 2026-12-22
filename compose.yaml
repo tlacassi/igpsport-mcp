@@ -1,0 +1,33 @@
+services:
+  igpsport-mcp:
+    build: .
+    image: igpsport-mcp:1.0.0
+    container_name: igpsport-mcp
+    restart: unless-stopped
+    # Écoute locale seulement : c'est cloudflared qui publie le service.
+    ports:
+      - "127.0.0.1:${IGP_PORT_HOTE:-8010}:8000"
+    environment:
+      IGP_PUBLIC_URL: ${IGP_PUBLIC_URL:-http://localhost:8000}
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
+      IGP_ALLOWED_EMAILS: ${IGP_ALLOWED_EMAILS:-}
+      IGP_LECTURE_SEULE: ${IGP_LECTURE_SEULE:-0}
+      IGP_KEY_FILE: /run/secrets/igp_key
+    volumes:
+      - donnees:/data
+      - ${IGP_CLE_HOTE:-/etc/igpsport-mcp/cle}:/run/secrets/igp_key:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 200
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+volumes:
+  donnees:
