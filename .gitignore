@@ -8,7 +8,7 @@ build/
 # never in the repository
 /data/
 secrets/
-sauvegardes/
+backups/
 .env
 *.fit
 *.gpx

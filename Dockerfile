@@ -3,6 +3,8 @@ FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae78
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     IGP_HOST=0.0.0.0 IGP_DATA=/data PYTHONPATH=/app/src
 
+LABEL org.opencontainers.image.title="igpsport-mcp"
+
 WORKDIR /app
 COPY requirements.lock .
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock
@@ -17,4 +19,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
 
-CMD ["python", "-m", "igpsport_mcp", "servir"]
+CMD ["python", "-m", "igpsport_mcp", "serve"]

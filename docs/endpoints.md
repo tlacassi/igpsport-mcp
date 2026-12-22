@@ -15,12 +15,12 @@ Source: **I** = [intervalssync](https://github.com/jorge-huxley/intervalssync), 
 | Method and path | Purpose | Source | Status |
 |---|---|---|---|
 | POST `/auth/account/login` | sign in | I, D, W | Read |
-| GET `/web-gateway/web-analyze/activity/queryMyActivity` | ride list | I, D, W | Read |
-| GET `.../activity/queryActivityDetail/{id}` | ride detail, TSS, FIT address | I, D, W | Read |
+| GET `/web-gateway/web-analyze/activity/queryMyActivity` | activity list | I, D, W | Read |
+| GET `.../activity/queryActivityDetail/{id}` | activity detail, TSS, FIT address | I, D, W | Read |
 | GET `.../activity/queryActivityLap/{id}` | laps | D | Read |
 | GET `.../activity/getDownloadUrl/{id}` | FIT file | I, D, W | Read (address only) |
 | GET `.../activity/exportGpx/{id}`, `exportTcx/{id}` | export | W | Read |
-| PUT `.../activity/update` | ride title | W | Written |
+| PUT `.../activity/update` | activity title | W | Written |
 | GET `/mobile/api/User/UserInfo` | weight, account | I, W | Read |
 | POST `/mobile/api/User/UpdatePersonalUserInfo` | weight | I, W | Written |
 | GET `/mobile/api/v2/User/UserIntervalInfo` | FTP, zones | I, D, W | Read |
@@ -52,6 +52,6 @@ Source: **I** = [intervalssync](https://github.com/jorge-huxley/intervalssync), 
 ## Not found, therefore missing
 
 - Scheduling a workout on a calendar.
-- CTL and ATL curves: the server computes them from the TSS of each ride.
+- CTL and ATL curves: the server computes them from the TSS of each activity.
 - Workout export: the server converts it itself (JSON, ZWO).
-- Deleting a ride.
+- Deleting an activity.

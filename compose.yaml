@@ -1,22 +1,24 @@
+name: igpsport-mcp
+
 services:
   igpsport-mcp:
     build: .
-    image: igpsport-mcp:1.0.0
+    image: igpsport-mcp:latest
     container_name: igpsport-mcp
     restart: unless-stopped
     # Loopback only: cloudflared is what publishes the service.
     ports:
-      - "127.0.0.1:${IGP_PORT_HOTE:-8010}:8000"
+      - "127.0.0.1:${IGP_PORT_HOST:-8010}:8000"
     environment:
       IGP_PUBLIC_URL: ${IGP_PUBLIC_URL:-http://localhost:8000}
       CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
       IGP_ALLOWED_EMAILS: ${IGP_ALLOWED_EMAILS:-}
-      IGP_LECTURE_SEULE: ${IGP_LECTURE_SEULE:-0}
+      IGP_READ_ONLY: ${IGP_READ_ONLY:-0}
       IGP_KEY_FILE: /run/secrets/igp_key
     volumes:
-      - donnees:/data
-      - ${IGP_CLE_HOTE:-/etc/igpsport-mcp/cle}:/run/secrets/igp_key:ro
+      - data:/data
+      - ${IGP_KEY_HOST:-/etc/igpsport-mcp/key}:/run/secrets/igp_key:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -30,4 +32,5 @@ services:
       options: { max-size: "5m", max-file: "3" }
 
 volumes:
-  donnees:
+  data:
+    name: ${IGP_VOLUME:-igpsport-mcp_data}

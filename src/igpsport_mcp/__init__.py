@@ -1,3 +1,3 @@
-"""Serveur MCP iGPSPORT (projet non officiel, non affilié à iGPSPORT)."""
+"""iGPSPORT MCP server (unofficial project, not affiliated with iGPSPORT)."""
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"

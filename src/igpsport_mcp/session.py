@@ -1,11 +1,11 @@
-"""Connexion à iGPSPORT : réutilise le jeton, se reconnecte une fois, jamais en boucle.
+"""iGPSPORT sign-in: reuses the token, signs in again once, never in a loop.
 
-- Le jeton (7 jours) est réutilisé jusqu'à 5 minutes avant sa fin.
-- Mot de passe refusé : plus aucun essai tant que les identifiants ne sont pas ressaisis.
-- Panne réseau ou serveur : pause de 15 minutes.
-- Garde-fou : au plus 4 connexions automatiques par heure.
+- The token (7 days) is reused until 5 minutes before it expires.
+- Password rejected: no further attempt until the credentials are entered again.
+- Network or server failure: 15-minute pause.
+- Safety net: at most 4 automatic sign-ins per hour.
 
-Le refresh token renvoyé par iGPSPORT n'est pas utilisé ni conservé.
+The refresh token returned by iGPSPORT is neither used nor stored.
 """
 
 import base64
@@ -15,134 +15,134 @@ import time
 
 import requests
 
-from . import stockage
+from . import storage
 
-URL_CONNEXION = "https://prod.en.igpsport.com/service/auth/account/login"
-MARGE = 300
+LOGIN_ENDPOINT = "https://prod.en.igpsport.com/service/auth/account/login"
+MARGIN = 300
 PAUSE = 900
-MAX_PAR_HEURE = 4
+MAX_PER_HOUR = 4
 TIMEOUT = 30
 
 
 class ApiError(Exception):
-    """Erreur dont le message peut être montré à l'utilisateur (jamais de secret dedans)."""
+    """Error whose message can be shown to the user (never contains a secret)."""
 
 
-class ConnexionRequise(ApiError):
+class LoginRequired(ApiError):
     pass
 
 
-class IdentifiantsRefuses(ApiError):
+class CredentialsRejected(ApiError):
     pass
 
 
-def claims(jeton):
-    """Contenu du JWT, sans vérification de signature (sert seulement à lire exp et memberid)."""
+def claims(token):
+    """JWT content without signature verification (only used to read exp and memberid)."""
     try:
-        partie = jeton.split(".")[1]
-        return json.loads(base64.urlsafe_b64decode(partie + "=" * (-len(partie) % 4)))
+        part = token.split(".")[1]
+        return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
     except (IndexError, ValueError):
         return {}
 
 
-def se_connecter(email, mot_de_passe, poster=requests.post):
-    """Une seule requête de connexion. Renvoie (jeton, expiration en secondes Unix)."""
+def sign_in(email, password, post=requests.post):
+    """A single sign-in request. Returns (token, expiry as Unix seconds)."""
     try:
-        reponse = poster(URL_CONNEXION, timeout=TIMEOUT, allow_redirects=False,
-                         json={"appId": "igpsport-web", "username": email, "password": mot_de_passe})
-        corps = reponse.json()
+        response = post(LOGIN_ENDPOINT, timeout=TIMEOUT, allow_redirects=False,
+                        json={"appId": "igpsport-web", "username": email, "password": password})
+        body = response.json()
     except (requests.RequestException, ValueError) as exc:
-        raise ApiError(f"iGPSPORT injoignable ({type(exc).__name__})") from None
-    if reponse.status_code >= 500 or reponse.status_code == 429 or not isinstance(corps, dict):
-        raise ApiError(f"iGPSPORT indisponible (HTTP {reponse.status_code})")
-    donnees = corps.get("data")
-    jeton = donnees.get("access_token") if isinstance(donnees, dict) else None
-    if not jeton:
-        # Le message du serveur n'est pas repris : il pourrait répéter ce qui a été envoyé.
-        raise IdentifiantsRefuses(f"connexion refusée par iGPSPORT (code {corps.get('code')})")
-    fin = claims(jeton).get("exp") or time.time() + int(donnees.get("expires_in") or 3600)
-    return jeton, int(fin)
+        raise ApiError(f"iGPSPORT unreachable ({type(exc).__name__})") from None
+    if response.status_code >= 500 or response.status_code == 429 or not isinstance(body, dict):
+        raise ApiError(f"iGPSPORT unavailable (HTTP {response.status_code})")
+    data = body.get("data")
+    token = data.get("access_token") if isinstance(data, dict) else None
+    if not token:
+        # The server message is not repeated: it could echo what was sent.
+        raise CredentialsRejected(f"sign-in refused by iGPSPORT (code {body.get('code')})")
+    expiry = claims(token).get("exp") or time.time() + int(data.get("expires_in") or 3600)
+    return token, int(expiry)
 
 
-class Gestionnaire:
-    def __init__(self, config, poster=requests.post, maintenant=time.time):
+class SessionManager:
+    def __init__(self, config, post=requests.post, now=time.time):
         self.config = config
-        self.coffre = stockage.Coffre(config.donnees, config.fichier_cle)
-        self._chemin_etat = config.donnees / "connexion.json"
-        self._poster = poster
-        self._maintenant = maintenant
-        self._verrou = threading.RLock()
+        self.vault = storage.Vault(config.data_dir, config.key_file)
+        self._state_path = config.data_dir / "session.json"
+        self._post = post
+        self._now = now
+        self._lock = threading.RLock()
 
-    # --- état ----------------------------------------------------------------
-    def _etat(self):
-        return stockage.lire_json(self._chemin_etat, {})
+    # --- state ---------------------------------------------------------------
+    def _state(self):
+        return storage.read_json(self._state_path, {})
 
-    def _noter(self, **champs):
-        etat = self._etat()
-        etat.update(champs)
-        stockage.ecrire_json(self._chemin_etat, etat)
+    def _record(self, **fields):
+        state = self._state()
+        state.update(fields)
+        storage.write_json(self._state_path, state)
 
-    def _message(self, raison):
-        return f"{raison}. Ouvre {self.config.url_connexion} pour vérifier la connexion."
+    def _message(self, reason):
+        return f"{reason}. Open {self.config.login_url} to check the connection."
 
-    def etat(self):
-        etat, coffre = self._etat(), self.coffre.lire()
-        email = coffre.get("email", "")
-        nom, _, domaine = email.partition("@")
+    def status(self):
+        state, vault = self._state(), self.vault.read()
+        email = vault.get("email", "")
+        name, _, domain = email.partition("@")
         return {
-            "identifiants_enregistres": bool(email),
-            "compte": f"{nom[:2]}***@{domaine}" if email else None,
-            "jeton_valable_jusqu_au": coffre.get("fin") if coffre.get("jeton") else None,
-            "dernier_succes": etat.get("dernier_succes"),
-            "derniere_erreur": etat.get("erreur"),
-            "bloque": bool(etat.get("refus")),
-            "prochain_essai_possible": etat.get("pause_jusqu_a"),
+            "credentials_saved": bool(email),
+            "account": f"{name[:2]}***@{domain}" if email else None,
+            "token_valid_until": vault.get("expiry") if vault.get("token") else None,
+            "last_success": state.get("last_success"),
+            "last_error": state.get("error"),
+            "blocked": bool(state.get("rejected")),
+            "next_attempt_allowed": state.get("paused_until"),
         }
 
     # --- actions -------------------------------------------------------------
-    def enregistrer(self, email, mot_de_passe):
-        """Saisie par l'utilisateur : un essai, et on n'enregistre que s'il réussit."""
-        with self._verrou:
-            jeton, fin = se_connecter(email, mot_de_passe, self._poster)
-            self.coffre.ecrire({"email": email, "mot_de_passe": mot_de_passe,
-                                "jeton": jeton, "fin": fin})
-            self._noter(refus=False, pause_jusqu_a=None, erreur=None,
-                        dernier_succes=int(self._maintenant()), essais=[])
+    def save_credentials(self, email, password):
+        """Entered by the user: one attempt, saved only if it succeeds."""
+        with self._lock:
+            token, expiry = sign_in(email, password, self._post)
+            self.vault.write({"email": email, "password": password,
+                              "token": token, "expiry": expiry})
+            self._record(rejected=False, paused_until=None, error=None,
+                         last_success=int(self._now()), attempts=[])
 
-    def oublier(self):
-        with self._verrou:
-            self.coffre.effacer()
-            self._chemin_etat.unlink(missing_ok=True)
+    def forget(self):
+        with self._lock:
+            self.vault.erase()
+            self._state_path.unlink(missing_ok=True)
 
-    def jeton(self, rejete=None):
-        """Jeton utilisable. `rejete` : jeton que l'API vient de refuser, à remplacer."""
-        with self._verrou:
-            coffre = self.coffre.lire()
-            actuel = coffre.get("jeton")
-            if actuel and actuel != rejete and coffre.get("fin", 0) - MARGE > self._maintenant():
-                return actuel
-            if not coffre.get("email"):
-                raise ConnexionRequise(self._message("Aucun identifiant iGPSPORT enregistré"))
-            etat, instant = self._etat(), self._maintenant()
-            if etat.get("refus"):
-                raise ConnexionRequise(self._message(
-                    "iGPSPORT a refusé les identifiants ; aucun nouvel essai automatique"))
-            if (etat.get("pause_jusqu_a") or 0) > instant:
-                raise ConnexionRequise(self._message(
-                    "Connexion en pause après un échec récent (15 minutes au plus)"))
-            essais = [t for t in etat.get("essais", []) if t > instant - 3600]
-            if len(essais) >= MAX_PAR_HEURE:
-                raise ConnexionRequise(self._message("Trop de reconnexions en une heure"))
-            self._noter(essais=essais + [int(instant)])
+    def token(self, rejected=None):
+        """A usable token. `rejected`: token the API just refused, to be replaced."""
+        with self._lock:
+            vault = self.vault.read()
+            current = vault.get("token")
+            if current and current != rejected and vault.get("expiry", 0) - MARGIN > self._now():
+                return current
+            if not vault.get("email"):
+                raise LoginRequired(self._message("No iGPSPORT credentials saved"))
+            state, now = self._state(), self._now()
+            if state.get("rejected"):
+                raise LoginRequired(self._message(
+                    "iGPSPORT rejected the credentials; no further automatic attempt"))
+            if (state.get("paused_until") or 0) > now:
+                raise LoginRequired(self._message(
+                    "Sign-in paused after a recent failure (15 minutes at most)"))
+            attempts = [t for t in state.get("attempts", []) if t > now - 3600]
+            if len(attempts) >= MAX_PER_HOUR:
+                raise LoginRequired(self._message("Too many sign-ins within one hour"))
+            self._record(attempts=attempts + [int(now)])
             try:
-                jeton, fin = se_connecter(coffre["email"], coffre["mot_de_passe"], self._poster)
-            except IdentifiantsRefuses as exc:
-                self._noter(refus=True, erreur=str(exc))
-                raise ConnexionRequise(self._message(str(exc))) from None
+                token, expiry = sign_in(vault["email"], vault["password"], self._post)
+            except CredentialsRejected as exc:
+                self._record(rejected=True, error=str(exc))
+                raise LoginRequired(self._message(str(exc))) from None
             except ApiError as exc:
-                self._noter(pause_jusqu_a=int(instant) + PAUSE, erreur=str(exc))
-                raise ConnexionRequise(self._message(str(exc))) from None
-            coffre.update(jeton=jeton, fin=fin)
-            self.coffre.ecrire(coffre)
-            self._noter(erreur=None, pause_jusqu_a=None, dernier_succes=int(instant))
-            return jeton
+                self._record(paused_until=int(now) + PAUSE, error=str(exc))
+                raise LoginRequired(self._message(str(exc))) from None
+            vault.update(token=token, expiry=expiry)
+            self.vault.write(vault)
+            self._record(error=None, paused_until=None, last_success=int(now))
+            return token

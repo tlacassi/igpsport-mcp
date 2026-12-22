@@ -1,8 +1,8 @@
-"""Application HTTP : /mcp, /connexion, /fichiers, /healthz.
+"""HTTP application: /mcp, /login, /files, /healthz.
 
-Tout sauf /healthz exige un jeton Cloudflare Access valide (en-tête Cf-Access-Jwt-Assertion),
-vérifié ici aussi : le serveur ne fait pas confiance au seul tunnel. Sans configuration
-Access, tout est refusé.
+Everything but /healthz requires a valid Cloudflare Access token (Cf-Access-Jwt-Assertion
+header), checked here too: the server does not trust the tunnel alone. Without an Access
+configuration, everything is refused.
 """
 
 import datetime
@@ -19,12 +19,12 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 
-from . import outils, stockage
+from . import storage, tools
 from .session import ApiError
 
-MAX_ESSAIS = 5
-FENETRE = 900
-_ENTETES = {
+MAX_ATTEMPTS = 5
+WINDOW = 900
+_HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
                                "frame-ancestors 'none'; base-uri 'none'",
@@ -34,150 +34,150 @@ _ENTETES = {
 }
 
 
-class VerifierAccess:
-    """Middleware ASGI."""
+class CheckAccess:
+    """ASGI middleware."""
 
-    def __init__(self, app, config, cle_de_signature=None):
+    def __init__(self, app, config, signing_key=None):
         self.app, self.config = app, config
-        if cle_de_signature is None and config.access_configure:
-            certificats = jwt.PyJWKClient(f"{config.equipe_access}/cdn-cgi/access/certs",
-                                          cache_keys=True, lifespan=3600, timeout=10)
-            cle_de_signature = lambda jeton: certificats.get_signing_key_from_jwt(jeton).key
-        self.cle_de_signature = cle_de_signature
+        if signing_key is None and config.access_configured:
+            certificates = jwt.PyJWKClient(f"{config.access_team}/cdn-cgi/access/certs",
+                                           cache_keys=True, lifespan=3600, timeout=10)
+            signing_key = lambda token: certificates.get_signing_key_from_jwt(token).key
+        self.signing_key = signing_key
 
-    def _identite(self, jeton):
-        contenu = jwt.decode(
-            jeton, self.cle_de_signature(jeton), algorithms=["RS256"], audience=self.config.aud_access,
-            issuer=self.config.equipe_access, options={"require": ["exp", "iss", "aud"]})
-        email = str(contenu.get("email", "")).lower()
-        return email if email in self.config.emails_autorises else None
+    def _identity(self, token):
+        content = jwt.decode(
+            token, self.signing_key(token), algorithms=["RS256"], audience=self.config.access_aud,
+            issuer=self.config.access_team, options={"require": ["exp", "iss", "aud"]})
+        email = str(content.get("email", "")).lower()
+        return email if email in self.config.allowed_emails else None
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "lifespan" or (scope["type"] == "http" and scope["path"] == "/healthz"):
             return await self.app(scope, receive, send)
         if scope["type"] != "http":
             return None
-        if not self.config.access_configure:
-            reponse = PlainTextResponse("Cloudflare Access n'est pas configuré : accès refusé.", 503)
-            return await reponse(scope, receive, send)
-        jeton = Request(scope).headers.get("cf-access-jwt-assertion")
+        if not self.config.access_configured:
+            response = PlainTextResponse("Cloudflare Access is not configured: access denied.", 503)
+            return await response(scope, receive, send)
+        token = Request(scope).headers.get("cf-access-jwt-assertion")
         email = None
-        if jeton:
+        if token:
             try:
-                email = await run_in_threadpool(self._identite, jeton)
+                email = await run_in_threadpool(self._identity, token)
             except jwt.PyJWTError:
                 email = None
         if not email:
-            return await PlainTextResponse("Accès refusé.", 403)(scope, receive, send)
+            return await PlainTextResponse("Access denied.", 403)(scope, receive, send)
         return await self.app(scope, receive, send)
 
 
-def _date(secondes):
-    if not secondes:
-        return "jamais"
-    return datetime.datetime.fromtimestamp(secondes, datetime.timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
+def _date(seconds):
+    if not seconds:
+        return "never"
+    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def _page(etat, controle, csrf, message="", statut=200):
+def _page(status, report, csrf, message="", code=200):
     e = html.escape
-    if etat["bloque"]:
-        situation = "Identifiants refusés : saisis-les à nouveau."
-    elif not etat["identifiants_enregistres"]:
-        situation = "Aucun identifiant enregistré."
-    elif etat["derniere_erreur"]:
-        situation = f"Dernier essai en échec : {etat['derniere_erreur']}"
+    if status["blocked"]:
+        situation = "Credentials rejected: enter them again."
+    elif not status["credentials_saved"]:
+        situation = "No credentials saved."
+    elif status["last_error"]:
+        situation = f"Last attempt failed: {status['last_error']}"
     else:
-        situation = f"Compte {etat['compte']} enregistré."
-    bilan = "pas encore fait"
-    if controle:
-        bilan = f"{'réussi' if controle['ok'] else 'EN ÉCHEC'} ({_date(controle['date'])})"
-    corps = f"""<!doctype html><html lang="fr"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Connexion iGPSPORT</title>
+        situation = f"Account {status['account']} saved."
+    check = "not run yet"
+    if report:
+        check = f"{'passed' if report['ok'] else 'FAILED'} ({_date(report['date'])})"
+    body = f"""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>iGPSPORT sign-in</title>
 <style>body{{font:16px system-ui;max-width:26rem;margin:2rem auto;padding:0 1rem}}
 input,button{{font:inherit;width:100%;box-sizing:border-box;padding:.6rem;margin:.3rem 0}}
 .m{{border-left:4px solid #c60;padding:.5rem}}small{{color:#666}}</style>
-<h1>Connexion iGPSPORT</h1>
+<h1>iGPSPORT sign-in</h1>
 {f'<p class="m">{e(message)}</p>' if message else ''}
-<p>{e(situation)}<br><small>Jeton valable jusqu'au {e(_date(etat['jeton_valable_jusqu_au']))}<br>
-Dernière connexion réussie : {e(_date(etat['dernier_succes']))}<br>
-Contrôle quotidien : {e(bilan)}</small></p>
-<form method="post" action="/connexion">
+<p>{e(situation)}<br><small>Token valid until {e(_date(status['token_valid_until']))}<br>
+Last successful sign-in: {e(_date(status['last_success']))}<br>
+Daily check: {e(check)}</small></p>
+<form method="post" action="/login">
 <input type="hidden" name="csrf" value="{e(csrf)}">
-<label>E-mail iGPSPORT<input type="email" name="email" autocomplete="username"></label>
-<label>Mot de passe<input type="password" name="mot_de_passe" autocomplete="current-password"></label>
-<button name="action" value="connecter">Se connecter</button>
-<button name="action" value="oublier">Effacer les identifiants</button>
+<label>iGPSPORT e-mail<input type="email" name="email" autocomplete="username"></label>
+<label>Password<input type="password" name="password" autocomplete="current-password"></label>
+<button name="action" value="login">Sign in</button>
+<button name="action" value="forget">Erase credentials</button>
 </form>
-<p><small>Projet non officiel, non affilié à iGPSPORT. Les identifiants sont chiffrés sur ce serveur.</small></p>
+<p><small>Unofficial project, not affiliated with iGPSPORT. Credentials are encrypted on this server.</small></p>
 </html>"""
-    reponse = HTMLResponse(corps, statut, headers=_ENTETES)
-    reponse.set_cookie("__Host-csrf", csrf, max_age=3600, path="/", secure=True, httponly=True,
-                       samesite="strict")
-    return reponse
+    response = HTMLResponse(body, code, headers=_HEADERS)
+    response.set_cookie("__Host-csrf", csrf, max_age=3600, path="/", secure=True, httponly=True,
+                        samesite="strict")
+    return response
 
 
-def creer_application(config, gestionnaire, client, controle, cle_de_signature=None):
+def create_application(config, session, client, monitor, signing_key=None):
     mcp = MCPServer("igpsport", instructions=(
-        "Données iGPSPORT via une API non officielle. Demande l'accord de l'utilisateur avant "
-        "toute écriture. Ne demande jamais son mot de passe : renvoie vers la page de connexion."))
-    outils.enregistrer(mcp, config, gestionnaire, client, controle)
-    telechargements = stockage.Telechargements(config.donnees)
-    essais = []
+        "iGPSPORT data through an unofficial API. Ask the user for agreement before any "
+        "write. Never ask for their password: send them to the sign-in page."))
+    tools.register(mcp, config, session, client, monitor)
+    downloads = storage.Downloads(config.data_dir)
+    attempts = []
 
     @mcp.custom_route("/healthz", methods=["GET"])
-    async def sante(request):
+    async def health(request):
         return PlainTextResponse("ok")
 
     @mcp.custom_route("/", methods=["GET"])
-    async def racine(request):
-        return RedirectResponse("/connexion")
+    async def root(request):
+        return RedirectResponse("/login")
 
-    @mcp.custom_route("/connexion", methods=["GET", "POST"])
-    async def connexion(request):
-        def afficher(message="", statut=200):
+    @mcp.custom_route("/login", methods=["GET", "POST"])
+    async def login(request):
+        def show(message="", code=200):
             csrf = request.cookies.get("__Host-csrf") or secrets.token_urlsafe(24)
-            return _page(gestionnaire.etat(), controle.dernier(), csrf, message, statut)
+            return _page(session.status(), monitor.last(), csrf, message, code)
 
         if request.method == "GET":
-            return afficher()
-        formulaire = await request.form(max_files=0, max_fields=10)
+            return show()
+        form = await request.form(max_files=0, max_fields=10)
         cookie = request.cookies.get("__Host-csrf", "")
-        origine = request.headers.get("origin")
-        if (not cookie or not hmac.compare_digest(cookie.encode(), str(formulaire.get("csrf", "")).encode())
-                or (origine and origine != config.url_publique)):
-            return afficher("Formulaire expiré : recharge la page.", 403)
-        if formulaire.get("action") == "oublier":
-            await run_in_threadpool(gestionnaire.oublier)
-            return afficher("Identifiants effacés.")
-        instant = time.time()
-        essais[:] = [t for t in essais if t > instant - FENETRE]
-        if len(essais) >= MAX_ESSAIS:
-            return afficher("Trop d'essais : attends un quart d'heure.", 429)
-        email = str(formulaire.get("email", "")).strip()
-        mot_de_passe = str(formulaire.get("mot_de_passe", ""))
-        if not email or not mot_de_passe:
-            return afficher("E-mail et mot de passe obligatoires.", 400)
-        essais.append(instant)
+        origin = request.headers.get("origin")
+        if (not cookie or not hmac.compare_digest(cookie.encode(), str(form.get("csrf", "")).encode())
+                or (origin and origin != config.public_url)):
+            return show("Form expired: reload the page.", 403)
+        if form.get("action") == "forget":
+            await run_in_threadpool(session.forget)
+            return show("Credentials erased.")
+        now = time.time()
+        attempts[:] = [t for t in attempts if t > now - WINDOW]
+        if len(attempts) >= MAX_ATTEMPTS:
+            return show("Too many attempts: wait fifteen minutes.", 429)
+        email = str(form.get("email", "")).strip()
+        password = str(form.get("password", ""))
+        if not email or not password:
+            return show("E-mail and password are required.", 400)
+        attempts.append(now)
         try:
-            await run_in_threadpool(gestionnaire.enregistrer, email, mot_de_passe)
+            await run_in_threadpool(session.save_credentials, email, password)
         except ApiError as exc:
-            return afficher(f"Échec : {exc}", 400)
-        return afficher("Connexion réussie.")
+            return show(f"Failed: {exc}", 400)
+        return show("Signed in.")
 
-    @mcp.custom_route("/fichiers/{jeton}", methods=["GET"])
-    async def fichier(request):
-        trouve = telechargements.trouver(request.path_params["jeton"])
-        if not trouve:
-            return PlainTextResponse("Lien expiré ou inconnu.", 404)
-        chemin, nom = trouve
-        return FileResponse(chemin, filename=nom, media_type="application/octet-stream",
+    @mcp.custom_route("/files/{token}", methods=["GET"])
+    async def file(request):
+        found = downloads.find(request.path_params["token"])
+        if not found:
+            return PlainTextResponse("Expired or unknown link.", 404)
+        path, name = found
+        return FileResponse(path, filename=name, media_type="application/octet-stream",
                             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
-    hote = urlsplit(config.url_publique).netloc
-    securite = TransportSecuritySettings(
-        allowed_hosts=[hote, f"{hote}:443", "127.0.0.1:*", "localhost:*"],
-        allowed_origins=[config.url_publique, "https://claude.ai"])
+    host = urlsplit(config.public_url).netloc
+    security = TransportSecuritySettings(
+        allowed_hosts=[host, f"{host}:443", "127.0.0.1:*", "localhost:*"],
+        allowed_origins=[config.public_url, "https://claude.ai"])
     application = mcp.streamable_http_app(
         streamable_http_path="/mcp", stateless_http=True, json_response=True,
-        transport_security=securite)
-    return VerifierAccess(application, config, cle_de_signature)
+        transport_security=security)
+    return CheckAccess(application, config, signing_key)

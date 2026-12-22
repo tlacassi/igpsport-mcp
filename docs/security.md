@@ -24,9 +24,16 @@
 - Changes and deletions are prepared first, then confirmed with a single-use code valid for 10
   minutes. The server backs up the current state and refuses if it changed in between.
 - Confirmation relies on the assistant asking for your agreement. Keep manual approval enabled
-  for `confirmer` in your client.
-- `creer_seance` (new workout) and `importer_parcours` (new route) act in a single step.
-- `IGP_LECTURE_SEULE=1` blocks every write.
+  for `confirm` in your client.
+- `create_workout` and `import_route` act in a single step.
+- `IGP_READ_ONLY=1` blocks every write.
+
+## Automatic updates
+
+If enabled, the host deploys commits of the repository it was cloned from once their CI passes.
+The CI only proves that the tests run: whoever controls that repository controls what runs next
+to your credentials. Protect the GitHub account (two-factor authentication) or deploy your own
+fork.
 
 ## Data
 
@@ -37,8 +44,8 @@
 ## Daily check
 
 Once a day the server performs a few **read-only** requests to see whether the endpoints still
-answer. The result appears on `/connexion`, in the `etat_connexion` tool, or with:
+answer. The result appears on `/login`, in the `connection_status` tool, or with:
 
 ```sh
-docker exec igpsport-mcp python -m igpsport_mcp controle
+docker exec igpsport-mcp python -m igpsport_mcp check
 ```

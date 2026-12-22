@@ -1,4 +1,4 @@
-"""Réglages lus dans l'environnement. Aucun secret ici : seulement des chemins et des noms."""
+"""Settings read from the environment. No secret here, only paths and names."""
 
 import os
 import pathlib
@@ -7,35 +7,35 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Config:
-    donnees: pathlib.Path
-    fichier_cle: pathlib.Path
-    url_publique: str
-    equipe_access: str
-    aud_access: str
-    emails_autorises: tuple
-    lecture_seule: bool
+    data_dir: pathlib.Path
+    key_file: pathlib.Path
+    public_url: str
+    access_team: str
+    access_aud: str
+    allowed_emails: tuple
+    read_only: bool
 
     @property
-    def url_connexion(self):
-        return f"{self.url_publique}/connexion"
+    def login_url(self):
+        return f"{self.public_url}/login"
 
     @property
-    def access_configure(self):
-        return bool(self.equipe_access and self.aud_access and self.emails_autorises)
+    def access_configured(self):
+        return bool(self.access_team and self.access_aud and self.allowed_emails)
 
 
-def depuis_environnement(env=None):
+def from_environment(env=None):
     env = os.environ if env is None else env
-    equipe = env.get("CF_ACCESS_TEAM_DOMAIN", "").strip().rstrip("/")
-    if equipe and not equipe.startswith("https://"):
-        equipe = f"https://{equipe}"
+    team = env.get("CF_ACCESS_TEAM_DOMAIN", "").strip().rstrip("/")
+    if team and not team.startswith("https://"):
+        team = f"https://{team}"
     return Config(
-        donnees=pathlib.Path(env.get("IGP_DATA", "/data")),
-        fichier_cle=pathlib.Path(env.get("IGP_KEY_FILE", "/run/secrets/igp_key")),
-        url_publique=env.get("IGP_PUBLIC_URL", "http://localhost:8000").strip().rstrip("/"),
-        equipe_access=equipe,
-        aud_access=env.get("CF_ACCESS_AUD", "").strip(),
-        emails_autorises=tuple(
+        data_dir=pathlib.Path(env.get("IGP_DATA", "/data")),
+        key_file=pathlib.Path(env.get("IGP_KEY_FILE", "/run/secrets/igp_key")),
+        public_url=env.get("IGP_PUBLIC_URL", "http://localhost:8000").strip().rstrip("/"),
+        access_team=team,
+        access_aud=env.get("CF_ACCESS_AUD", "").strip(),
+        allowed_emails=tuple(
             e.strip().lower() for e in env.get("IGP_ALLOWED_EMAILS", "").split(",") if e.strip()),
-        lecture_seule=env.get("IGP_LECTURE_SEULE", "0").strip() == "1",
+        read_only=env.get("IGP_READ_ONLY", "0").strip() == "1",
     )

@@ -1,4 +1,4 @@
-"""python -m igpsport_mcp [servir|connexion|etat|oublier|controle]"""
+"""python -m igpsport_mcp [serve|login|status|forget|check]"""
 
 import getpass
 import json
@@ -6,47 +6,47 @@ import os
 import sys
 
 from . import client as api
-from . import config as reglages
-from . import controle as verification
-from .session import ApiError, Gestionnaire
+from . import config as settings
+from . import monitor as monitoring
+from .session import ApiError, SessionManager
 
 
 def main(arguments=None):
     arguments = sys.argv[1:] if arguments is None else arguments
-    commande = arguments[0] if arguments else "servir"
-    config = reglages.depuis_environnement()
-    gestionnaire = Gestionnaire(config)
-    client = api.Client(gestionnaire)
-    controle = verification.Controle(config, client)
+    command = arguments[0] if arguments else "serve"
+    config = settings.from_environment()
+    session = SessionManager(config)
+    client = api.Client(session)
+    monitor = monitoring.Monitor(config, client)
 
-    if commande == "connexion":
-        email = input("E-mail iGPSPORT : ").strip()
-        mot_de_passe = getpass.getpass("Mot de passe (saisie invisible) : ")
+    if command == "login":
+        email = input("iGPSPORT e-mail: ").strip()
+        password = getpass.getpass("Password (hidden input): ")
         try:
-            gestionnaire.enregistrer(email, mot_de_passe)
+            session.save_credentials(email, password)
         except ApiError as exc:
-            print(f"Échec : {exc}")
+            print(f"Failed: {exc}")
             return 1
-        print("Connexion réussie. Identifiants chiffrés enregistrés.")
-    elif commande == "oublier":
-        gestionnaire.oublier()
-        print("Identifiants effacés.")
-    elif commande == "etat":
-        print(json.dumps(gestionnaire.etat(), ensure_ascii=False, indent=2))
-    elif commande == "controle":
-        bilan = controle.executer()
-        print(json.dumps(bilan, ensure_ascii=False, indent=2))
-        return 0 if bilan["ok"] else 1
-    elif commande == "servir":
+        print("Signed in. Encrypted credentials saved.")
+    elif command == "forget":
+        session.forget()
+        print("Credentials erased.")
+    elif command == "status":
+        print(json.dumps(session.status(), indent=2))
+    elif command == "check":
+        report = monitor.run()
+        print(json.dumps(report, indent=2))
+        return 0 if report["ok"] else 1
+    elif command == "serve":
         import uvicorn
 
-        from .web import creer_application
+        from .web import create_application
 
-        controle.demarrer()
-        uvicorn.run(creer_application(config, gestionnaire, client, controle),
+        monitor.start()
+        uvicorn.run(create_application(config, session, client, monitor),
                     host=os.environ.get("IGP_HOST", "127.0.0.1"),
                     port=int(os.environ.get("IGP_PORT", "8000")),
-                    access_log=False, server_header=False)  # les liens de fichiers restent hors des logs
+                    access_log=False, server_header=False)  # keeps file links out of the logs
     else:
         print(__doc__)
         return 2

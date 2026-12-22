@@ -1,7 +1,7 @@
 # igpsport-mcp
 
 A self-hosted [MCP](https://modelcontextprotocol.io) server that lets Claude (web, mobile,
-desktop) or any other MCP client work with your own iGPSPORT account: rides, training load,
+desktop) or any other MCP client work with your own iGPSPORT account: activities, training load,
 workouts, routes and profile.
 
 > [!WARNING]
@@ -16,27 +16,23 @@ workouts, routes and profile.
 >   accounts. Chinese law applies and the Chinese version prevails. This summary is not legal
 >   advice.
 
-> [!NOTE]
-> Tool names, tool descriptions, error messages and the sign-in page are in **French**.
-> Claude understands them and answers in your language.
-
 ## Features
 
 | Area | Tools |
 |---|---|
-| Connection | `etat_connexion` |
-| Profile | `lire_profil`, `lire_compte`, `preparer_changement_puissance` (FTP, power zones, heart rate), `preparer_changement_poids` (weight) |
-| Rides | `lister_sorties`, `detail_sortie`, `tours_sortie`, `analyser_sortie` (FIT analysis), `telecharger_sortie` (FIT, GPX, TCX), `preparer_renommage_sortie` |
-| Training | `statistiques`, `tendance_charge` (TSS, CTL, ATL, TSB), `objectifs_entrainement`, `preparer_objectifs` |
-| Workouts | `lister_seances`, `lire_seance`, `creer_seance`, `exporter_seance` (JSON, ZWO), `preparer_modification_seance`, `preparer_suppression_seance` |
-| Routes | `lister_parcours`, `detail_parcours`, `importer_parcours` (GPX), `preparer_suppression_parcours` |
-| Segments | `lister_segments`, `detail_segment` (barely tested) |
-| Safety | `confirmer`, `lister_sauvegardes`, `lire_sauvegarde` |
+| Connection | `connection_status` |
+| Profile | `get_profile`, `get_account`, `prepare_power_change` (FTP, power zones, heart rate), `prepare_weight_change` |
+| Activities | `list_activities`, `get_activity`, `get_activity_laps`, `analyze_activity` (FIT analysis), `download_activity` (FIT, GPX, TCX), `prepare_activity_rename` |
+| Training | `get_statistics`, `get_training_load` (TSS, CTL, ATL, TSB), `get_training_goals`, `prepare_goals_change` |
+| Workouts | `list_workouts`, `get_workout`, `create_workout`, `export_workout` (JSON, ZWO), `prepare_workout_update`, `prepare_workout_delete` |
+| Routes | `list_routes`, `get_route`, `import_route` (GPX), `prepare_route_delete` |
+| Segments | `list_segments`, `get_segment` (barely tested) |
+| Safety | `confirm`, `list_backups`, `read_backup` |
 
-Every change or deletion goes through two steps: a `preparer_*` tool shows what would change,
-then `confirmer` applies it after taking a backup.
+Every change or deletion goes through two steps: a `prepare_*` tool shows what would change,
+then `confirm` applies it after taking a backup.
 
-Not available: scheduling a workout on a calendar and deleting a ride (no endpoint found).
+Not available: scheduling a workout on a calendar and deleting an activity (no endpoint found).
 Which endpoints have been verified is listed in [docs/endpoints.md](docs/endpoints.md).
 
 ## How it works
@@ -46,7 +42,7 @@ Claude ──HTTPS──► Cloudflare Access (Managed OAuth) ──Tunnel──
                                                                     │ 127.0.0.1:8010
                                                                     ▼
                                               igpsport-mcp container ──HTTPS──► iGPSPORT
-                                              /mcp  /connexion  /fichiers
+                                              /mcp  /login  /files       
                                               /data volume  +  key kept outside it
 ```
 
@@ -66,7 +62,7 @@ Quick version:
 ```sh
 git clone https://github.com/tlacassi/igpsport-mcp.git
 cd igpsport-mcp
-sudo sh installer.sh
+sudo sh installer.sh --auto-update   # leave out the option to update by hand
 ```
 
 Then follow the **[installation guide](docs/installation.md)** to set up Cloudflare, sign in
