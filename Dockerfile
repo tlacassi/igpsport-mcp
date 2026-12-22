@@ -9,6 +9,8 @@ WORKDIR /app
 COPY requirements.lock .
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 COPY src ./src
+# A restrictive umask on the host must not make the code unreadable to the service user.
+RUN chmod -R a+rX /app/src
 
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin igp \
     && mkdir /data && chown igp:igp /data && chmod 700 /data
