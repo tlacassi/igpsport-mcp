@@ -129,6 +129,16 @@ def test_poids_puissance_objectifs(web):
     assert faux.compte["weight"] == 68 and faux.compte["cityId"] == 7
 
 
+def test_parcours_du_compte_et_suppression(web):
+    faux, gestionnaire, _, navigateur = web
+    gestionnaire.enregistrer(EMAIL, MOT_DE_PASSE)
+    _, liste = outil(navigateur, "lister_parcours")
+    assert [p["roadId"] for p in liste["parcours"]] == [31, 32] and not liste["suite"]
+    _, prepare = outil(navigateur, "preparer_suppression_parcours", parcours_id=31)
+    _, fait = outil(navigateur, "confirmer", code=prepare["code"])
+    assert fait["absent_de_la_liste"] and list(faux.parcours) == [32]
+
+
 def test_lecture_seule(tmp_path):
     faux, gestionnaire, _, application = monter(tmp_path, IGP_LECTURE_SEULE="1")
     gestionnaire.enregistrer(EMAIL, MOT_DE_PASSE)

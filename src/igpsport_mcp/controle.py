@@ -28,7 +28,7 @@ class Controle:
             "compte": lambda: c.compte()["weight"],
             "sorties": lambda: c.sorties(1, 1)["rows"],
             "seances": c.seances,
-            "parcours": lambda: c.parcours(1, 1)["items"],
+            "parcours": lambda: c.parcours(1, 1),
             "objectifs": c.objectifs,
         }
 

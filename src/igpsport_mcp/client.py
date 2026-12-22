@@ -187,8 +187,9 @@ class Client:
 
     # --- parcours ------------------------------------------------------------
     def parcours(self, page=1, taille=20):
-        return self._objet("GET", f"{BASE}/web/api/Routes/RouteListForWeb",
-                           params={"pageIndex": page, "pageSize": taille})
+        """Parcours du compte. RouteListForWeb, lui, donne le catalogue public."""
+        return self._liste("GET", f"{PARCOURS}/myRoadBook",
+                           params={"pageNo": page, "pageSize": taille})
 
     def un_parcours(self, parcours_id):
         return self._objet("GET", f"{PARCOURS}/detailsRoutes/{int(parcours_id)}")

@@ -73,6 +73,13 @@ def _sans_adresses(objet):
     return objet
 
 
+def _sans_ids(zones):
+    """iGPSPORT recrée les lignes de zones à chaque envoi : leurs identifiants changent."""
+    if isinstance(zones, list):
+        return [{k: v for k, v in z.items() if k != "id"} for z in zones]
+    return zones
+
+
 def _charge_compte(compte):
     """Corps attendu par UpdatePersonalUserInfo, construit à partir de UserInfo."""
     genre = compte.get("gender", compte.get("sex"))
@@ -240,12 +247,13 @@ def enregistrer(mcp, config, gestionnaire, client, controle):
 
     @outil(_LECTURE)
     def lister_parcours(page: int = 1) -> dict:
-        """Parcours enregistrés sur le compte."""
-        return _sans_adresses(client.parcours(max(1, page)))
+        """Parcours enregistrés sur le compte, 20 par page (identifiant : roadId)."""
+        lignes = client.parcours(max(1, page))
+        return {"page": max(1, page), "suite": len(lignes) == 20, "parcours": _sans_adresses(lignes)}
 
     @outil(_LECTURE)
     def detail_parcours(parcours_id: int) -> dict:
-        """Résumé d'un parcours (roadBookId de lister_parcours)."""
+        """Résumé d'un parcours (roadId de lister_parcours)."""
         donnees = client.un_parcours(parcours_id)
         points = (donnees.get("routeInfo") or {}).get("tracks") or []
         return {"resume": _sans_adresses(donnees.get("summary")), "points_du_trace": len(points)}
@@ -358,9 +366,9 @@ def enregistrer(mcp, config, gestionnaire, client, controle):
             autres = sorted(k for k in set(avant["member"]) | set(apres["member"])
                             if k not in ("ftp", "mhr", "lthr")
                             and avant["member"].get(k) != apres["member"].get(k))
-            if avant.get("heartRate") != apres.get("heartRate"):
+            if _sans_ids(avant.get("heartRate")) != _sans_ids(apres.get("heartRate")):
                 autres.append("zones cardiaques")
-            conforme = (apres.get("power") == voulu.get("power") and all(
+            conforme = (_sans_ids(apres.get("power")) == _sans_ids(voulu.get("power")) and all(
                 apres["member"].get(k) == voulu["member"].get(k) for k in ("ftp", "mhr", "lthr")))
             return {"conforme": conforme, "autres_champs_modifies": autres,
                     "profil": metier.resumer_profil(apres)}
@@ -469,9 +477,13 @@ def enregistrer(mcp, config, gestionnaire, client, controle):
 
         def appliquer():
             client.supprimer_parcours(parcours_id)
-            restants = client.parcours(1, 100).get("items") or []
-            return {"absent_de_la_liste": all(str(p.get("roadBookId")) != str(parcours_id)
-                                              for p in restants)}
+            for page in range(1, 51):
+                lignes = client.parcours(page)
+                if any(str(p.get("roadId")) == str(parcours_id) for p in lignes):
+                    return {"absent_de_la_liste": False}
+                if len(lignes) < 20:
+                    break
+            return {"absent_de_la_liste": True}
 
         return preparer("parcours-supprime", lire, appliquer,
                         {"a_supprimer": lire()[0],

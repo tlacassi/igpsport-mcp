@@ -44,6 +44,7 @@ class FauxIgpsport:
                        "nickName": "Test", "weight": 70.0, "email": EMAIL}
         self.seances = {"11": {"id": 11, "title": "Sweet spot", "structure": []}}
         self.objectifs = [{"type": 0, "target": 1000.0, "enable": True}]
+        self.parcours = {31: "Boucle inventée", 32: "Col inventé"}
 
     def poster_connexion(self, url, json=None, **kwargs):
         self.connexions += 1
@@ -64,6 +65,8 @@ class FauxIgpsport:
             return ok(self.profil)
         if chemin.endswith("/UpdatePersonalIntervalInfo"):
             self.profil = copy.deepcopy(json)
+            for zone in self.profil["power"] + self.profil["heartRate"]:
+                zone["id"] = zone.get("id", 0) + 1  # comme iGPSPORT : lignes recréées
             return ok(None)
         if chemin.endswith("/UserInfo"):
             return ok(self.compte)
@@ -85,8 +88,14 @@ class FauxIgpsport:
             return ok(None)
         if chemin.endswith("/GetTrainingGoals"):
             return ok(self.objectifs)
-        if chemin.endswith("/RouteListForWeb"):
-            return ok({"total": 0, "items": []})
+        if chemin.endswith("/myRoadBook"):
+            return ok([{"roadId": k, "title": v} for k, v in self.parcours.items()])
+        if "/detailsRoutes/" in chemin:
+            titre = self.parcours[int(chemin.rsplit("/", 1)[1])]
+            return ok({"summary": {"isMine": True, "title": titre}, "routeInfo": {"tracks": []}})
+        if "/deleteRoadBook/" in chemin:
+            del self.parcours[int(chemin.rsplit("/", 1)[1])]
+            return ok(None)
         return Reponse({"code": 404, "message": "inconnu"}, 404)
 
 

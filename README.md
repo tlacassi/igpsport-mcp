@@ -25,7 +25,8 @@ depuis Claude (web, mobile, bureau) ou tout autre client MCP.
 | Segments | favoris et créés (peu vérifié) |
 
 Ce qui est vérifié ou non, adresse par adresse : [docs/endpoints.md](docs/endpoints.md).
-Les écritures **n'ont pas toutes été essayées sur un vrai compte**.
+Les écritures ont été essayées sur un vrai compte le 22/12/2026, sauf les bornes de zones et la
+FC seuil.
 
 Pas de planification au calendrier : aucune adresse n'a été trouvée.
 
