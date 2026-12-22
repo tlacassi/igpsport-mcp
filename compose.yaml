@@ -4,7 +4,7 @@ services:
     image: igpsport-mcp:1.0.0
     container_name: igpsport-mcp
     restart: unless-stopped
-    # Écoute locale seulement : c'est cloudflared qui publie le service.
+    # Loopback only: cloudflared is what publishes the service.
     ports:
       - "127.0.0.1:${IGP_PORT_HOTE:-8010}:8000"
     environment:

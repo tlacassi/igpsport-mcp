@@ -1,54 +1,57 @@
-# Adresses utilisées et état de vérification
+# Endpoints and verification status
 
-Aucune n'est documentée par iGPSPORT. Base : `https://prod.en.igpsport.com/service`.
+iGPSPORT documents none of these. Base URL: `https://prod.en.igpsport.com/service`.
 
-- **Écrit** : envoyé à un vrai compte puis vérifié par relecture, le 22/12/2026.
-- **Lu** : a répondu à une lecture sur un vrai compte (région internationale, 22/12/2026).
-- **Code web** : format relevé dans le code public de app.igpsport.com.
-- **Tiers** : repris d'un autre projet, pas vérifié ici.
+Status (checked on a real account, international region, December 2026):
 
-Origine : **I** = [intervalssync](https://github.com/jorge-huxley/intervalssync), **D** =
-[dengxuhui/igpsport-mcp](https://github.com/dengxuhui/igpsport-mcp), **W** = code web iGPSPORT.
+- **Written**: a write was sent and then verified by reading it back.
+- **Read**: a read request answered.
+- **Web code**: request format taken from the public code of app.igpsport.com, not tried.
+- **Third party**: taken from another project, not verified here.
 
-| Méthode et chemin | Usage | Origine | État |
+Source: **I** = [intervalssync](https://github.com/jorge-huxley/intervalssync), **D** =
+[dengxuhui/igpsport-mcp](https://github.com/dengxuhui/igpsport-mcp), **W** = iGPSPORT web code.
+
+| Method and path | Purpose | Source | Status |
 |---|---|---|---|
-| POST `/auth/account/login` | connexion | I, D, W | Lu |
-| GET `/web-gateway/web-analyze/activity/queryMyActivity` | liste des sorties | I, D, W | Lu |
-| GET `.../activity/queryActivityDetail/{id}` | détail, TSS, adresse FIT | I, D, W | Lu |
-| GET `.../activity/queryActivityLap/{id}` | tours | D | Lu |
-| GET `.../activity/getDownloadUrl/{id}` | fichier FIT | I, D, W | Lu (l'adresse ; le fichier par le serveur : à confirmer) |
-| GET `.../activity/exportGpx/{id}`, `exportTcx/{id}` | export | W | Lu |
-| PUT `.../activity/update` | titre d'une sortie | W | Écrit |
-| GET `/mobile/api/User/UserInfo` | poids, compte | I, W | Lu |
-| POST `/mobile/api/User/UpdatePersonalUserInfo` | poids | I, W | Écrit |
-| GET `/mobile/api/v2/User/UserIntervalInfo` | FTP, zones | I, D, W | Lu |
-| POST `/mobile/api/User/UpdatePersonalIntervalInfo` | FTP, zones | I, W | Écrit (FTP, FC max ; bornes de zones et FC seuil non essayées) |
-| GET `/sportg/sporth/memberRecordPlus/getMemberDataStatisticsV4` | statistiques | W | Lu |
-| GET `/mobile/api/TrainingGoal/GetTrainingGoals` | objectifs | W | Lu |
-| GET `/sportg/sporth/activity/getTrainingGoalStatistics` | avancement | W | Lu |
-| POST `/mobile/api/TrainingGoal/SetTrainingGoals` | objectifs | W | Écrit |
-| GET `/mobile/api/WorkOut/CustomWorkout` | liste des séances | I, D | Lu |
-| GET `/mobile/api/WorkOut/GetWorkOutDetail` | séance | D | Lu |
-| POST `/mobile/api/WorkOut/EditCustomWorkOut` | créer, modifier | I, D | Écrit |
-| POST `/mobile/api/WorkOut/CustomWorkOutDel` | supprimer | D | Écrit |
-| GET `/web-gateway/roadbook4j/web-road-book/myRoadBook` | parcours du compte | W | Lu |
-| GET `/web-gateway/roadbook4j/web-road-book/detailsRoutes/{id}` | parcours | W | Lu |
-| GET `/sportg/third-party-server/oss/getSignedUrl` | dépôt d'un GPX | W | Écrit |
-| POST `.../web-road-book/uploadOssGenerateRoutes` | créer un parcours | W | Écrit |
-| DELETE `.../web-road-book/deleteRoadBook/{id}` | supprimer un parcours | W | Écrit |
-| GET `/web-gateway/segments4j/segments/queryMyCollect`, `queryMyCreate` | segments | D | Lu (listes vides) |
-| GET `.../segments/detail/{id}` | un segment | D | Tiers |
+| POST `/auth/account/login` | sign in | I, D, W | Read |
+| GET `/web-gateway/web-analyze/activity/queryMyActivity` | ride list | I, D, W | Read |
+| GET `.../activity/queryActivityDetail/{id}` | ride detail, TSS, FIT address | I, D, W | Read |
+| GET `.../activity/queryActivityLap/{id}` | laps | D | Read |
+| GET `.../activity/getDownloadUrl/{id}` | FIT file | I, D, W | Read (address only) |
+| GET `.../activity/exportGpx/{id}`, `exportTcx/{id}` | export | W | Read |
+| PUT `.../activity/update` | ride title | W | Written |
+| GET `/mobile/api/User/UserInfo` | weight, account | I, W | Read |
+| POST `/mobile/api/User/UpdatePersonalUserInfo` | weight | I, W | Written |
+| GET `/mobile/api/v2/User/UserIntervalInfo` | FTP, zones | I, D, W | Read |
+| POST `/mobile/api/User/UpdatePersonalIntervalInfo` | FTP, zones, heart rate | I, W | Written (FTP and max HR; zone bounds and threshold HR not tried) |
+| GET `/sportg/sporth/memberRecordPlus/getMemberDataStatisticsV4` | statistics | W | Read |
+| GET `/mobile/api/TrainingGoal/GetTrainingGoals` | goals | W | Read |
+| GET `/sportg/sporth/activity/getTrainingGoalStatistics` | goal progress | W | Read |
+| POST `/mobile/api/TrainingGoal/SetTrainingGoals` | goals | W | Written |
+| GET `/mobile/api/WorkOut/CustomWorkout` | workout list | I, D | Read |
+| GET `/mobile/api/WorkOut/GetWorkOutDetail` | workout | D | Read |
+| POST `/mobile/api/WorkOut/EditCustomWorkOut` | create, edit | I, D | Written |
+| POST `/mobile/api/WorkOut/CustomWorkOutDel` | delete | D | Written |
+| GET `/web-gateway/roadbook4j/web-road-book/myRoadBook` | your routes | W | Read |
+| GET `.../web-road-book/detailsRoutes/{id}` | one route | W | Read |
+| GET `/sportg/third-party-server/oss/getSignedUrl` | GPX upload address | W | Written |
+| POST `.../web-road-book/uploadOssGenerateRoutes` | create a route | W | Written |
+| DELETE `.../web-road-book/deleteRoadBook/{id}` | delete a route | W | Written |
+| GET `/web-gateway/segments4j/segments/queryMyCollect`, `queryMyCreate` | segments | D | Read (empty lists) |
+| GET `.../segments/detail/{id}` | one segment | D | Third party |
 
-`/web/api/Routes/RouteListForWeb` n'est pas utilisée : elle donne le catalogue public.
+## Notes
 
-À chaque envoi du profil, iGPSPORT recrée les lignes de zones : leurs identifiants internes changent.
+- `/web/api/Routes/RouteListForWeb` is not used: it returns the public route catalogue, not
+  your routes.
+- Each profile update makes iGPSPORT recreate the zone rows, so their internal ids change.
+- The refresh token returned at sign-in is not used: the only known way to exchange it needs a
+  secret extracted from the mobile app.
 
-## Non trouvé, donc absent
+## Not found, therefore missing
 
-- Planification d'une séance au calendrier.
-- TSS/CTL/ATL sous forme de courbes : le serveur les calcule à partir du TSS de chaque sortie.
-- Export de séance : conversion faite par le serveur (JSON, ZWO).
-- Suppression d'une sortie.
-
-Le refresh token renvoyé à la connexion n'est pas utilisé : la seule méthode connue pour
-l'échanger demande un secret extrait de l'application mobile.
+- Scheduling a workout on a calendar.
+- CTL and ATL curves: the server computes them from the TSS of each ride.
+- Workout export: the server converts it itself (JSON, ZWO).
+- Deleting a ride.

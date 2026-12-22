@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "igpsport-mcp"
 version = "1.0.0"
-description = "Serveur MCP non officiel pour iGPSPORT, auto-hébergé"
+description = "Unofficial self-hosted MCP server for iGPSPORT"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"

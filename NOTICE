@@ -1,4 +1,4 @@
-Code et adresses d'API repris ou adaptés des projets suivants, sous licence MIT.
+Code and API endpoints reused or adapted from the following projects, under the MIT License.
 
 == github.com/jorge-huxley/intervalssync ==
 
@@ -24,7 +24,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-== github.com/dengxuhui/igpsport-mcp (adresses des tours et des segments) ==
+== github.com/dengxuhui/igpsport-mcp (lap and segment endpoints) ==
 
 MIT License
 

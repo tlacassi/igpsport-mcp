@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install --require-hashes -r requirements.lock -r requirements-dev.lock
-      - run: python -m pytest -q   # faux serveur uniquement, aucun compte
+      - run: python -m pytest -q   # fake server only, no account
 
   image:
     runs-on: ubuntu-24.04
